@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Generate Futures Analysis
+      - name: Generate Market Analysis
         run: |
           python3 <<'PY'
           import json
@@ -25,19 +25,24 @@ jobs:
           from datetime import datetime, timezone
 
           now = datetime.now(timezone.utc)
-          coins = ["BTC","ETH","SOL","BNB","XRP"]
+
+          coins = [
+              "BTC", "ETH", "SOL", "BNB", "XRP",
+              "DOGE", "ADA", "LINK", "AVAX", "SUI"
+          ]
 
           coin = coins[now.toordinal() % len(coins)]
           symbol = coin + "USDT"
 
           def fetch(url):
               req = urllib.request.Request(
-                  url, headers={"User-Agent":"MarketUpdate"}
+                  url,
+                  headers={"User-Agent":"MarketUpdate"}
               )
               with urllib.request.urlopen(req, timeout=20) as r:
                   return json.load(r)
 
-          url = "https://fapi.binance.com/fapi/v1/ticker/24hr?symbol="
+          url = "https://data-api.binance.vision/api/v3/ticker/24hr?symbol="
           data = fetch(url + symbol)
 
           price = float(data["lastPrice"])
@@ -52,40 +57,43 @@ jobs:
           position = (price-low)/(high-low)*100
 
           def fmt(x):
-              return f"{x:,.6f}".rstrip("0").rstrip(".")
+              return f"{x:,.8f}".rstrip("0").rstrip(".")
 
-          if position >= 75:
-              headline = "Testing the Upper Range"
+          if position >= 80:
+              title = "Buyers Test the Daily High"
               analysis = (
-                  "Price is trading near its 24-hour high. "
-                  "A sustained move above this level could "
-                  "support further upside."
+                  "Price is trading near the upper end of "
+                  "its daily range. The next challenge is "
+                  "whether buyers can sustain this strength."
               )
-          elif position <= 25:
-              headline = "Support Under Pressure"
+          elif position >= 60:
+              title = "Can Buyers Maintain Momentum?"
               analysis = (
-                  "Price is holding near the lower end of "
-                  "its daily range. A break below the recent "
-                  "low could increase downside risk."
+                  "Price is holding in the upper half of "
+                  "its daily range, but resistance remains "
+                  "an important test for buyers."
+              )
+          elif position <= 20:
+              title = "Daily Support Under Pressure"
+              analysis = (
+                  "Price is sitting close to its daily low. "
+                  "Further weakness could increase selling "
+                  "pressure if this level fails."
+              )
+          elif position <= 40:
+              title = "Is a Recovery Possible?"
+              analysis = (
+                  "Price remains in the lower portion of "
+                  "the daily range. A stronger recovery "
+                  "would require sustained buying interest."
               )
           else:
-              headline = "Caught Between Key Levels"
+              title = "The Next Move Remains Unclear"
               analysis = (
-                  "Price remains inside the middle portion "
-                  "of its daily range. Neither side has "
-                  "established a clear breakout."
+                  "Price is trading around the middle of "
+                  "its daily range, leaving both bullish "
+                  "and bearish scenarios open."
               )
-
-          if change > 3:
-              mood = "Strong positive 24-hour performance"
-          elif change > 0:
-              mood = "Positive 24-hour performance"
-          elif change < -3:
-              mood = "Heavy 24-hour decline"
-          elif change < 0:
-              mood = "Negative 24-hour performance"
-          else:
-              mood = "Flat 24-hour performance"
 
           news = ""
 
@@ -98,40 +106,48 @@ jobs:
                   release["published_at"].replace("Z","+00:00")
               )
               age = (now-published).total_seconds()
+
               if 0 <= age < 86400:
                   news = (
-                      "\nEthereum development update\n"
-                      "The official Geth team released "
+                      "\n📰 Ethereum Development Update\n"
+                      "The Geth team has published version "
                       + release["tag_name"] + ".\n"
                       + release["html_url"] + "\n"
                   )
           except Exception:
-              print("News unavailable, skipping news.")
+              print("No verified update available.")
 
           post = (
-              f"📊 ${coin} Futures | {headline}\n\n"
+              f"📊 ${coin} — {title}\n\n"
               f"📅 {now:%d %b %Y, %H:%M UTC}\n\n"
               f"${coin} is trading at ${fmt(price)}, "
-              f"with a {change:+.2f}% move over 24 hours.\n\n"
-              f"24h High: ${fmt(high)}\n"
-              f"24h Low: ${fmt(low)}\n"
-              f"24h Volume: {volume/1000000:,.2f}M USDT\n\n"
-              f"Momentum: {mood}.\n\n"
+              f"recording a {change:+.2f}% move "
+              "over the last 24 hours.\n\n"
+              f"🔹 24h High: ${fmt(high)}\n"
+              f"🔹 24h Low: ${fmt(low)}\n"
+              f"🔹 Volume: {volume/1000000:,.2f}M USDT\n\n"
               f"{analysis}\n\n"
-              f"🟢 Bullish scenario\n"
-              f"A sustained break above ${fmt(high)} "
-              "could strengthen bullish momentum.\n\n"
-              f"🔴 Bearish scenario\n"
-              f"Losing ${fmt(low)} could expose "
-              "the market to further weakness.\n"
+              f"🟢 Bullish Scenario\n"
+              f"A sustained move above ${fmt(high)} "
+              "could support further upside if buying "
+              "interest continues.\n\n"
+              f"🔴 Bearish Scenario\n"
+              f"A breakdown below ${fmt(low)} "
+              "could increase downside pressure and "
+              "weaken the current structure.\n"
               f"{news}\n"
-              f"Where do you see ${coin} heading next?\n\n"
-              "Source: Binance USD-M Futures.\n"
+              f"Bottom line: ${coin} is currently "
+              f"{position:.1f}% of the way from its "
+              "24-hour low to its high.\n\n"
+              "What is your outlook today?\n"
+              "🟢 Bullish or 🔴 Bearish?\n\n"
+              "Source: Binance Spot Market\n"
               "Automated analysis. Not financial advice.\n\n"
-              f"#{coin} #Crypto #Futures #MarketAnalysis"
+              f"#{coin} #Crypto #MarketAnalysis #Trading"
           )
 
           print(post)
+
           with open("post.txt","w",encoding="utf-8") as f:
               f.write(post)
           PY
@@ -147,6 +163,7 @@ jobs:
           import http.client
 
           key = os.environ["SQUARE_KEY"].strip()
+
           if not key:
               raise ValueError("Missing Square API key")
 
@@ -164,6 +181,7 @@ jobs:
           conn = http.client.HTTPSConnection(
               "www.binance.com",timeout=30
           )
+
           conn.request(
               "POST",
               "/bapi/composite/v1/public/pgc/openApi/content/add",
