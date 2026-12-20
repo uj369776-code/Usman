@@ -1,0 +1,63 @@
+name: Binance Square Auto Post
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 4 * * *'
+
+permissions: {}
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Prepare BTC market update
+        run: |
+          python3 <<'PY'
+          import json
+          import urllib.request
+
+          url = "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT"
+          with urllib.request.urlopen(url, timeout=20) as response:
+              data = json.load(response)
+
+          price = float(data["lastPrice"])
+          change = float(data["priceChangePercent"])
+          high = float(data["highPrice"])
+          low = float(data["lowPrice"])
+
+          post = f"""📊 Bitcoin Daily Market Update
+
+          $BTC is trading at ${price:,.2f}, with a 24-hour change of {change:+.2f}%.
+
+          🔹 24h High: ${high:,.2f}
+          🔹 24h Low: ${low:,.2f}
+
+          A sustained move above the recent high could support bullish momentum, while a break below the recent low may increase downside pressure.
+
+          What are you expecting next?
+
+          🟢 Bullish or 🔴 Bearish?
+
+          Automated market update. Not financial advice.
+
+          #BTC #Bitcoin #Crypto #MarketAnalysis"""
+
+          print(post)
+          with open("post.txt", "w") as f:
+              f.write(post)
+          PY
+
+      - name: Download Binance posting tool
+        if: github.event_name == 'schedule' && vars.AUTO_POST == 'ON'
+        run: |
+          git clone --depth 1 https://github.com/binance/binance-skills-hub.git
+
+      - name: Publish to Binance Square
+        if: github.event_name == 'schedule' && vars.AUTO_POST == 'ON'
+        env:
+          BINANCE_SQUARE_OPENAPI_KEY: ${{ secrets.BINANCE_SQUARE_API_KEY }}
+        run: |
+          node binance-skills-hub/skills/binance/square-post/scripts/post-text.mjs --text "$(cat post.txt)"
